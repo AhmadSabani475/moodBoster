@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+    />
+    <title>Mood Booster Buat Kamu</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 0;
+        background-color: #ffe6f2; /* Soft Pink */
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        overflow: hidden;
+        touch-action: none; /* Prevent scroll on mobile */
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+      }
+
+      #gameCanvas {
+        background: linear-gradient(to bottom, #fff0f5, #ffccde);
+        border-radius: 15px;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        max-width: 100%;
+      }
+
+      #ui-layer {
+        position: absolute;
+        top: 20px;
+        text-align: center;
+        width: 100%;
+        pointer-events: none;
+      }
+
+      h1 {
+        color: #d63384;
+        margin: 0;
+        font-size: 24px;
+        text-shadow: 2px 2px 0px white;
+      }
+
+      p {
+        color: #888;
+        font-size: 14px;
+        margin-top: 5px;
+      }
+
+      #scoreBoard {
+        font-size: 40px;
+        font-weight: bold;
+        color: #d63384;
+        margin-top: 10px;
+        text-shadow: 2px 2px 0px white;
+      }
+
+      #startScreen,
+      #gameOverScreen {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(255, 255, 255, 0.85);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+        backdrop-filter: blur(5px);
+      }
+
+      button {
+        background: #d63384;
+        color: white;
+        border: none;
+        padding: 15px 30px;
+        font-size: 18px;
+        border-radius: 50px;
+        cursor: pointer;
+        box-shadow: 0 5px 15px rgba(214, 51, 132, 0.4);
+        transition: transform 0.2s;
+        font-weight: bold;
+      }
+
+      button:active {
+        transform: scale(0.95);
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .message {
+        font-size: 18px;
+        color: #555;
+        margin-bottom: 20px;
+        text-align: center;
+        padding: 0 20px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ui-layer">
+      <h1>Mood Booster Catcher</h1>
+      <p>Tangkap yang bikin hepi, hindari yang bikin bete!</p>
+      <div id="scoreBoard">0</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="startScreen">
+      <div style="font-size: 60px; margin-bottom: 20px">🐱🍫🛌</div>
+      <div class="message">
+        Lagi bete atau capek?<br />Mainin ini bentar yuk biar mood-nya naik
+        dikit!
+      </div>
+      <button onclick="startGame()">Mulai Main</button>
+    </div>
+
+    <div id="gameOverScreen" class="hidden">
+      <div style="font-size: 60px; margin-bottom: 20px" id="endEmoji">🎉</div>
+      <h2 style="color: #d63384; margin: 0">Selesai!</h2>
+      <div class="message" id="endMessage">Skor kamu lumayan!</div>
+      <button onclick="startGame()">Main Lagi</button>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const scoreElement = document.getElementById("scoreBoard");
+      const startScreen = document.getElementById("startScreen");
+      const gameOverScreen = document.getElementById("gameOverScreen");
+      const endMessage = document.getElementById("endMessage");
+
+      // Set canvas size
+      function resizeCanvas() {
+        canvas.width = Math.min(window.innerWidth, 480);
+        canvas.height = window.innerHeight * 0.8;
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // Game Variables
+      let gameRunning = false;
+      let score = 0;
+      let items = [];
+      let particles = [];
+      let frameCount = 0;
+      let speedMultiplier = 1;
+      let spawnRate = 60;
+
+      // Player (The Cat)
+      const player = {
+        x: canvas.width / 2,
+        y: canvas.height - 80,
+        width: 60,
+        height: 60,
+        emoji: "🐱",
+        speed: 0,
+      };
+
+      // Item Types
+      const goodItems = ["🍫", "🍦", "🍓", "🛌", "🎵", "🥤"];
+      const badItems = ["💢", "⛈️", "stone", "taks", "🌵"];
+      // Note: Using some emojis that represent 'annoyance' or 'pain' abstractly
+
+      class Item {
+        constructor() {
+          this.x = Math.random() * (canvas.width - 40) + 20;
+          this.y = -50;
+          this.size = 40;
+          this.speed = (Math.random() * 2 + 2) * speedMultiplier;
+
+          // 80% chance good item, 20% bad
+          this.isGood = Math.random() > 0.2;
+          if (this.isGood) {
+            this.emoji =
+              goodItems[Math.floor(Math.random() * goodItems.length)];
+          } else {
+            this.emoji = badItems[Math.floor(Math.random() * badItems.length)];
+          }
+        }
+
+        update() {
+          this.y += this.speed;
+        }
+
+        draw() {
+          ctx.font = `${this.size}px Arial`;
+          ctx.textAlign = "center";
+          ctx.fillText(this.emoji, this.x, this.y);
+        }
+      }
+
+      class Particle {
+        constructor(x, y, text) {
+          this.x = x;
+          this.y = y;
+          this.vy = -2;
+          this.alpha = 1;
+          this.text = text;
+        }
+        update() {
+          this.y += this.vy;
+          this.alpha -= 0.02;
+        }
+        draw() {
+          ctx.globalAlpha = this.alpha;
+          ctx.font = "20px Arial";
+          ctx.fillStyle = "#d63384";
+          ctx.fillText(this.text, this.x, this.y);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      // Input Handling (Touch & Mouse)
+      let targetX = player.x;
+
+      function handleInput(e) {
+        if (!gameRunning) return;
+        const rect = canvas.getBoundingClientRect();
+        let clientX;
+
+        if (e.type.includes("touch")) {
+          clientX = e.touches[0].clientX;
+        } else {
+          clientX = e.clientX;
+        }
+
+        targetX = clientX - rect.left;
+
+        // Keep within bounds
+        if (targetX < 30) targetX = 30;
+        if (targetX > canvas.width - 30) targetX = canvas.width - 30;
+      }
+
+      canvas.addEventListener("mousemove", handleInput);
+      canvas.addEventListener(
+        "touchmove",
+        (e) => {
+          e.preventDefault();
+          handleInput(e);
+        },
+        { passive: false }
+      );
+      canvas.addEventListener(
+        "touchstart",
+        (e) => {
+          e.preventDefault();
+          handleInput(e);
+        },
+        { passive: false }
+      );
+
+      function startGame() {
+        score = 0;
+        items = [];
+        particles = [];
+        scoreElement.innerText = score;
+        startScreen.classList.add("hidden");
+        gameOverScreen.classList.add("hidden");
+        gameRunning = true;
+        speedMultiplier = 1;
+        spawnRate = 60;
+        animate();
+
+        // Auto finish after 45 seconds (don't make it too long)
+        setTimeout(() => {
+          if (gameRunning) endGame(true);
+        }, 45000);
+      }
+
+      function endGame(timeUp = false) {
+        gameRunning = false;
+        gameOverScreen.classList.remove("hidden");
+
+        let message = "";
+        let emoji = "";
+
+        if (score > 300) {
+          message =
+            "Hebat banget! Semoga mood-nya ikutan naik ya. Semangat di Tuban! 🥳";
+          emoji = "🥰";
+        } else if (score > 100) {
+          message =
+            "Lumayan lah ya! Jangan lupa istirahat & makan yang enak. 🍫";
+          emoji = "😺";
+        } else {
+          message =
+            "Waduh, kurang fokus nih. Pasti lagi pusing ya? Istirahat gih. 🛌";
+          emoji = "🥺";
+        }
+
+        if (timeUp) message = "Waktu habis! " + message;
+
+        endMessage.innerHTML = `Skor Akhir: ${score}<br><br>${message}`;
+        document.getElementById("endEmoji").innerText = emoji;
+      }
+
+      function animate() {
+        if (!gameRunning) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Move player smoothly towards touch/mouse position
+        player.x += (targetX - player.x) * 0.2;
+
+        // Draw Player
+        ctx.font = `${player.width}px Arial`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(player.emoji, player.x, player.y);
+
+        // Spawn Items
+        if (frameCount % spawnRate === 0) {
+          items.push(new Item());
+        }
+
+        // Increase difficulty slightly
+        if (frameCount % 300 === 0 && spawnRate > 20) {
+          spawnRate -= 2;
+          speedMultiplier += 0.1;
+        }
+
+        // Handle Items
+        for (let i = items.length - 1; i >= 0; i--) {
+          let item = items[i];
+          item.update();
+          item.draw();
+
+          // Collision Detection
+          let dx = item.x - player.x;
+          let dy = item.y - player.y;
+          let distance = Math.sqrt(dx * dx + dy * dy);
+
+          if (distance < player.width / 1.5) {
+            // Catch!
+            if (item.isGood) {
+              score += 10;
+              particles.push(new Particle(item.x, item.y, "+10"));
+              // Visual feedback (screen flash slightly)
+            } else {
+              score -= 20;
+              particles.push(new Particle(item.x, item.y, "Hush!"));
+              // Shake effect could be added here
+            }
+            scoreElement.innerText = score;
+            items.splice(i, 1);
+          } else if (item.y > canvas.height) {
+            items.splice(i, 1);
+          }
+        }
+
+        // Handle Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          particles[i].update();
+          particles[i].draw();
+          if (particles[i].alpha <= 0) particles.splice(i, 1);
+        }
+
+        frameCount++;
+        requestAnimationFrame(animate);
+      }
+
+      // Initialize position
+      resizeCanvas();
+    </script>
+  </body>
+</html>
